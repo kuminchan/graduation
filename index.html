@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>졸업 수강계획</title>
+  <link rel="stylesheet" href="style.css">
+  <!-- 드래그 기능 라이브러리 -->
+  <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.6/Sortable.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <h1>졸업 수강계획</h1>
+    <span class="program" id="program"></span>
+    <button id="reset-btn" class="ghost">처음부터 다시</button>
+  </header>
+
+  <main class="layout">
+    <!-- 왼쪽: 아직 배치하지 않은 과목 -->
+    <aside class="pool-panel">
+      <h2>과목 목록</h2>
+      <input id="search" type="search" placeholder="과목 이름 검색">
+      <div class="tabs" id="tabs">
+        <button data-filter="all" class="active">전체</button>
+        <button data-filter="major">전공</button>
+        <button data-filter="liberal">교양</button>
+        <button data-filter="minor">부전공</button>
+      </div>
+
+      <h3 id="palette-title">영역 블록 <small>여러 번 끌어다 쓸 수 있어요</small></h3>
+      <div id="palette" class="course-list palette"></div>
+
+      <h3>과목 <small id="pool-count"></small></h3>
+      <div id="pool" class="course-list pool"></div>
+    </aside>
+
+    <!-- 가운데: 8개 학기 -->
+    <section class="semesters" id="semesters"></section>
+
+    <!-- 오른쪽: 졸업요건 현황 -->
+    <aside class="status-panel" id="status"></aside>
+  </main>
+
+  <!-- 과목 설명 팝업 -->
+  <div id="modal" class="modal hidden">
+    <div class="modal-box" role="dialog" aria-modal="true">
+      <button class="modal-close" id="modal-close" aria-label="닫기">×</button>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
