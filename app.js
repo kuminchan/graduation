@@ -8,6 +8,17 @@
 
 const SEMESTERS = ["1-1", "1-2", "2-1", "2-2", "3-1", "3-2", "4-1", "4-2"];
 const STORAGE_KEY = "graduation-plan-v1";
+const CUSTOM_KEY = "graduation-custom-v1"; // 직접 추가한 과목
+
+// 직접 추가할 때 고를 수 있는 구분
+const CUSTOM_TYPES = [
+  { label: "핵심교양 - 인문Ⅰ", category: "핵심교양", area: "인문Ⅰ" },
+  { label: "핵심교양 - 인문Ⅱ", category: "핵심교양", area: "인문Ⅱ" },
+  { label: "핵심교양 - 소통", category: "핵심교양", area: "소통" },
+  { label: "핵심교양 - 글로벌", category: "핵심교양", area: "글로벌" },
+  { label: "핵심교양 - 창의", category: "핵심교양", area: "창의" },
+  { label: "자유교양", category: "자유교양", area: null },
+];
 
 let courses = [];          // courses.json 전체
 let courseById = {};       // id → 과목
@@ -24,6 +35,7 @@ async function init() {
   ]);
   courses = c;
   req = r;
+  courses.push(...loadCustom());
   courses.forEach((course) => (courseById[course.id] = course));
 
   document.getElementById("program").textContent = req.program;
@@ -54,6 +66,57 @@ function loadPlan() {
     console.warn("저장된 계획을 읽지 못했어요", e);
   }
   return empty;
+}
+
+// ---------- 직접 추가한 과목 ----------
+function loadCustom() {
+  try {
+    return JSON.parse(localStorage.getItem(CUSTOM_KEY)) || [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveCustom() {
+  localStorage.setItem(CUSTOM_KEY, JSON.stringify(courses.filter((c) => c.custom)));
+}
+
+function addCustomCourse(name, credits, type) {
+  const course = {
+    id: "u" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+    name,
+    name_en: "",
+    credits,
+    category: type.category,
+    area: type.area, // 핵심교양 영역 (자유교양이면 null)
+    minor_group: null,
+    required: false,
+    years: [],
+    semesters: [],
+    prerequisites: [],
+    description: "직접 추가한 과목이에요.",
+    note: null,
+    placeholder: false,
+    custom: true,
+  };
+  courses.push(course);
+  courseById[course.id] = course;
+  saveCustom();
+  render();
+}
+
+function deleteCustomCourse(id) {
+  courses = courses.filter((c) => c.id !== id);
+  delete courseById[id];
+  for (const s of SEMESTERS) plan[s] = plan[s].filter((uid) => uid !== id);
+  saveCustom();
+  savePlan();
+  render();
+}
+
+// 사용자가 쓴 글자를 HTML 로 넣을 때 안전하게 바꾸기
+function esc(text) {
+  return String(text).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 }
 
 function savePlan() {
@@ -126,10 +189,12 @@ function courseBlock(uid, removable = false) {
   const badges = [];
   if (c.required) badges.push(`<span class="badge req">필수</span>`);
   if (c.minor_group) badges.push(`<span class="badge minor">부전공 ${c.minor_group}</span>`);
+  if (c.custom) badges.push(`<span class="badge custom">직접 추가</span>`);
+  const catLabel = c.area ? `${c.category}(${c.area})` : c.category;
   return `<div class="course cat-${c.category} ${c.placeholder ? "placeholder" : ""}" data-uid="${uid}">
             ${removable ? `<button class="remove" title="빼기" aria-label="빼기">✕</button>` : ""}
-            <div class="name">${c.name}</div>
-            <div class="meta"><span>${c.credits}학점</span><span>${c.category}</span>${badges.join("")}</div>
+            <div class="name">${esc(c.name)}</div>
+            <div class="meta"><span>${c.credits}학점</span><span>${catLabel}</span>${badges.join("")}</div>
           </div>`;
 }
 
@@ -185,7 +250,8 @@ function computeStatus() {
       row.areas = cat.areas.map((a) => ({
         name: a.name,
         min: a.min_credits,
-        got: sumCredits(byCat(cat.name).filter((c) => c.name.includes(`(${a.name})`))),
+        // 영역 블록은 이름에 "(소통)" 이 들어 있고, 직접 추가한 과목은 area 값으로 구분
+        got: sumCredits(byCat(cat.name).filter((c) => c.area === a.name || c.name.includes(`(${a.name})`))),
       }));
       // 핵심교양은 영역별 최저학점까지만 인정, 넘는 건 일반선택으로
       row.counted = row.areas.reduce((acc, a) => acc + Math.min(a.got, a.min), 0);
@@ -292,21 +358,42 @@ function openModal(uid) {
   const prereq = c.prerequisites.map((id) => courseById[id]?.name || id).join(", ") || "없음";
   const rows = [
     ["학점", `${c.credits}학점`],
-    ["이수구분", c.category + (c.required ? " · 필수" : "")],
+    ["이수구분", (c.area ? `${c.category}(${c.area})` : c.category) + (c.required ? " · 필수" : "")],
     ["부전공", c.minor_group ? `${c.minor_group}그룹` : "해당 없음"],
-    ["권장 학년", c.years.map((y) => `${y}학년`).join(", ")],
-    ["개설 학기", c.semesters.map((s) => `${s}학기`).join(", ")],
+    ["권장 학년", c.years.map((y) => `${y}학년`).join(", ") || "-"],
+    ["개설 학기", c.semesters.map((s) => `${s}학기`).join(", ") || "-"],
     ["선수과목", prereq],
     ["배치", semesterOf ? semesterOf.replace("-", "학년 ") + "학기" : "아직 안 놓음"],
   ];
   if (c.note) rows.push(["메모", c.note]);
 
   document.getElementById("modal-body").innerHTML = `
-    <h2>${c.name}</h2>
+    <h2>${esc(c.name)}</h2>
     <p class="en">${c.name_en || ""}</p>
     <dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
-    <div class="desc">${c.description || "과목 설명이 아직 없어요."}</div>`;
+    <div class="desc">${c.description || "과목 설명이 아직 없어요."}</div>
+    ${c.custom ? `<button class="danger" id="delete-custom" data-id="${c.id}">이 과목 삭제</button>` : ""}`;
   document.getElementById("modal").classList.remove("hidden");
+}
+
+// 직접 추가 입력창
+function openAddForm() {
+  document.getElementById("modal-body").innerHTML = `
+    <h2>과목 직접 추가</h2>
+    <p class="en">목록에 없는 핵심교양·자유교양 과목을 넣을 수 있어요.</p>
+    <form id="add-form" class="add-form">
+      <label>과목 이름 <input name="name" required maxlength="40" placeholder="예: 영화로 읽는 철학"></label>
+      <label>학점 <input name="credits" type="number" min="1" max="6" value="3" required></label>
+      <label>구분
+        <select name="type">
+          ${CUSTOM_TYPES.map((t, i) => `<option value="${i}" ${t.category === "자유교양" ? "selected" : ""}>${t.label}</option>`).join("")}
+        </select>
+      </label>
+      <p class="note">자유교양 최저학점(2)을 넘는 학점과, 핵심교양 영역별 3학점을 넘는 학점은 자동으로 일반선택에 들어가요.</p>
+      <button type="submit" class="primary">추가하기</button>
+    </form>`;
+  document.getElementById("modal").classList.remove("hidden");
+  document.querySelector("#add-form input[name=name]").focus();
 }
 
 function closeModal() {
@@ -329,6 +416,24 @@ function setupControls() {
     if (block) openModal(block.dataset.uid);
   });
   document.getElementById("modal-close").addEventListener("click", closeModal);
+
+  // 직접 추가
+  document.getElementById("add-btn").addEventListener("click", openAddForm);
+  document.getElementById("modal").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const form = e.target;
+    const name = form.name.value.trim();
+    const credits = Number(form.credits.value);
+    if (!name || !(credits > 0)) return;
+    addCustomCourse(name, credits, CUSTOM_TYPES[Number(form.type.value)]);
+    closeModal();
+  });
+  document.getElementById("modal").addEventListener("click", (e) => {
+    if (e.target.id !== "delete-custom") return;
+    if (!confirm("직접 추가한 이 과목을 지울까요?")) return;
+    deleteCustomCourse(e.target.dataset.id);
+    closeModal();
+  });
   document.getElementById("modal").addEventListener("click", (e) => {
     if (e.target.id === "modal") closeModal();
   });
