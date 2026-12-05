@@ -24,6 +24,8 @@ const PASS_GRADES = ["P", "N"]; // P/N 과목용 (평점 계산에서 빠짐)
 let grades = {};
 const NAMES_KEY = "graduation-names-v1"; // 영역 블록에 붙인 과목 이름 { uid: "철학의 이해" }
 let names = {};
+const TERMFREE_KEY = "graduation-termfree-v1"; // 학기 제한을 풀어 둔 과목 id 목록
+let termFree = new Set();
 
 // 직접 추가할 때 고를 수 있는 구분
 const CUSTOM_TYPES = [
@@ -57,6 +59,7 @@ async function init() {
   plan = loadPlan();
   grades = JSON.parse(localStorage.getItem(GRADES_KEY) || "{}");
   names = JSON.parse(localStorage.getItem(NAMES_KEY) || "{}");
+  termFree = new Set(JSON.parse(localStorage.getItem(TERMFREE_KEY) || "[]"));
 
   buildSemesterColumns();
   setupControls();
@@ -99,7 +102,7 @@ function loadPlan() {
 // 페이지를 열 때마다 마지막 저장 상태를 백업 (실수로 지워져도 되살릴 수 있게)
 function backupStorage() {
   const snapshot = {};
-  for (const key of [STORAGE_KEY, CUSTOM_KEY, GRADES_KEY, NAMES_KEY]) {
+  for (const key of [STORAGE_KEY, CUSTOM_KEY, GRADES_KEY, NAMES_KEY, TERMFREE_KEY]) {
     const v = localStorage.getItem(key);
     if (v) snapshot[key] = v;
   }
@@ -273,7 +276,7 @@ function buildSemesterColumns() {
 function placementProblem(uid, sem) {
   const c = courseById[baseId(uid)];
   // 1) 개설 학기: 계절학기는 제한 없음
-  if (sem !== "계절" && c.semesters.length) {
+  if (sem !== "계절" && c.semesters.length && !termFree.has(c.id)) {
     const term = Number(sem.split("-")[1]);
     if (!c.semesters.includes(term)) return `${c.semesters.join("·")}학기에만 열려요`;
   }
@@ -290,11 +293,16 @@ function placementProblem(uid, sem) {
 }
 
 // 드래그 중 학기 칸 위에 올라갈 때마다 불림. false 를 돌려주면 거기에 못 놓음
+// 마지막으로 올라간 칸이 못 놓는 칸이었으면, 손을 떼도 원래 자리로 돌아가게 기억해 둠
+let dragBlocked = false;
+
 function checkMove(evt) {
   const sem = evt.to.dataset.semester;
+  dragBlocked = false;
   if (!sem) return true; // 과목 목록으로 되돌리는 건 항상 가능
   const problem = placementProblem(evt.dragged.dataset.uid, sem);
   if (problem) {
+    dragBlocked = true;
     showToast(`${semesterLabel(sem)}에 놓을 수 없어요 · ${problem}`);
     return false;
   }
@@ -312,6 +320,12 @@ function showToast(text) {
 
 // 드래그가 끝나면 학기 칸에 놓인 블록 순서를 그대로 읽어 plan 에 저장
 function onDragEnd() {
+  if (dragBlocked) {
+    // 못 놓는 칸에서 손을 뗐으면 옮기지 않고 원래대로 다시 그림
+    dragBlocked = false;
+    render();
+    return;
+  }
   for (const s of SEMESTERS) {
     const list = document.querySelector(`.course-list[data-semester="${s}"]`);
     plan[s] = [...list.children].map((el) => {
@@ -340,7 +354,12 @@ function courseBlock(uid, removable = false, sem = null) {
   const catLabel = c.area ? `${c.category}(${c.area})` : names[uid] ? c.name : c.category;
   const renamable = removable && c.placeholder;
   // 한 학기에만 열리는 과목 표시
-  if (c.semesters.length === 1) badges.push(`<span class="badge term">${c.semesters[0]}학기</span>`);
+  // 학년·학기 표시: 전공과목은 권장 학년도 같이 (예: "2학년 · 1학기")
+  const termText = c.semesters.length === 1 && !termFree.has(c.id) ? `${c.semesters[0]}학기` : "";
+  const yearText =
+    c.category === "전공선택" && c.years.length ? (c.years.length === 4 ? "전학년" : `${c.years.join("·")}학년`) : "";
+  const timing = [yearText, termText].filter(Boolean).join(" · ");
+  if (timing) badges.push(`<span class="badge term">${timing}</span>`);
   // 이미 놓인 과목이 규칙에 어긋나면 (선이수 과목을 빼거나 옮긴 경우 등) 경고만 표시
   const problem = sem ? placementProblem(uid, sem) : null;
   return `<div class="course cat-${c.category} ${c.placeholder ? "placeholder" : ""} ${problem ? "warn" : ""}" data-uid="${uid}">
@@ -544,6 +563,10 @@ function openModal(uid) {
     <h2>${esc(names[uid] || c.name)}</h2>
     <p class="en">${c.name_en || ""}</p>
     <dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
+    ${c.semesters.length === 1 ? `<label class="term-free">
+        <input type="checkbox" id="term-free" data-id="${c.id}" ${termFree.has(c.id) ? "checked" : ""}>
+        ${c.semesters[0]}학기 제한 풀기 <small>(다른 학기 칸에도 놓을 수 있게)</small>
+      </label>` : ""}
     ${semesterOf ? gradePicker(uid, c) : ""}
     <div class="desc">${c.description || "과목 설명이 아직 없어요."}</div>
     ${c.custom ? `<button class="danger" id="delete-custom" data-id="${c.id}">이 과목 삭제</button>` : ""}`;
@@ -653,6 +676,16 @@ function setupControls() {
     addCustomCourse(name, credits, CUSTOM_TYPES[Number(form.type.value)]);
     closeModal();
   });
+  // 학기 제한 풀기 체크
+  document.getElementById("modal").addEventListener("change", (e) => {
+    if (e.target.id !== "term-free") return;
+    const id = e.target.dataset.id;
+    if (e.target.checked) termFree.add(id);
+    else termFree.delete(id);
+    localStorage.setItem(TERMFREE_KEY, JSON.stringify([...termFree]));
+    render();
+  });
+
   // 성적 버튼
   document.getElementById("modal").addEventListener("click", (e) => {
     const btn = e.target.closest(".gp");
