@@ -35,3 +35,23 @@ python scripts/build_data.py
 | `years` / `semesters` | 권장 학년 / 개설 학기 (1, 2) |
 | `prerequisites` | 선수과목 id 목록 |
 | `placeholder` | `true`면 실제 과목이 아닌 영역 블록 (예: 핵심교양(소통)) |
+
+## 화면 (index.html)
+
+| 파일 | 하는 일 |
+|---|---|
+| `index.html` | 화면 뼈대 (과목 목록, 8개 학기 칸, 졸업요건 현황, 설명 팝업) |
+| `style.css` | 모양과 색 |
+| `app.js` | JSON 읽기, 드래그(SortableJS), 저장(localStorage), 졸업요건 계산 |
+
+- 과목 블록을 학기 칸으로 끌어다 놓고, 다시 왼쪽 목록으로 끌면 배치가 취소돼요.
+- 핵심교양·자유교양·일반선택 같은 영역 블록은 여러 번 꺼내 쓸 수 있어요.
+- 블록을 클릭하면 과목 설명이 나와요.
+- 배치 상태는 브라우저(localStorage)에 저장돼서 새로고침해도 남아요.
+
+### 내 컴퓨터에서 열어 보기
+
+`index.html`을 더블클릭하면 JSON을 못 읽어요(브라우저 보안 규칙). 대신:
+
+- VS Code 확장 **Live Server** 설치 → `index.html` 오른쪽 클릭 → *Open with Live Server*
+- 또는 터미널에서 `python -m http.server` 실행 후 http://localhost:8000 접속

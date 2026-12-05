@@ -1,0 +1,351 @@
+// =========================================================
+// 졸업 수강계획 - 화면 동작
+//   1) data/*.json 을 읽어 온다
+//   2) 과목 블록을 그리고, SortableJS 로 드래그를 켠다
+//   3) 블록을 옮길 때마다 상태를 localStorage 에 저장하고
+//      졸업요건 현황을 다시 계산한다
+// =========================================================
+
+const SEMESTERS = ["1-1", "1-2", "2-1", "2-2", "3-1", "3-2", "4-1", "4-2"];
+const STORAGE_KEY = "graduation-plan-v1";
+
+let courses = [];          // courses.json 전체
+let courseById = {};       // id → 과목
+let req = null;            // requirements.json
+let plan = {};             // { "1-1": ["c001", "c051@k3x9", ...], ... }
+let filter = "all";
+let keyword = "";
+
+// ---------- 시작 ----------
+async function init() {
+  const [c, r] = await Promise.all([
+    fetch("data/courses.json").then((res) => res.json()),
+    fetch("data/requirements.json").then((res) => res.json()),
+  ]);
+  courses = c;
+  req = r;
+  courses.forEach((course) => (courseById[course.id] = course));
+
+  document.getElementById("program").textContent = req.program;
+  plan = loadPlan();
+
+  buildSemesterColumns();
+  setupControls();
+  render();
+}
+
+// ---------- 저장 / 불러오기 ----------
+// 영역 블록(핵심교양, 자유교양, 일반선택)은 여러 번 쓸 수 있어서
+// "c051@abc" 처럼 뒤에 고유 꼬리표를 붙여 구분한다.
+function baseId(uid) {
+  return uid.split("@")[0];
+}
+
+function loadPlan() {
+  const empty = Object.fromEntries(SEMESTERS.map((s) => [s, []]));
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    if (!saved) return empty;
+    for (const s of SEMESTERS) {
+      // 데이터가 바뀌어 없어진 과목은 버린다
+      empty[s] = (saved[s] || []).filter((uid) => courseById[baseId(uid)]);
+    }
+  } catch (e) {
+    console.warn("저장된 계획을 읽지 못했어요", e);
+  }
+  return empty;
+}
+
+function savePlan() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(plan));
+}
+
+function placedUids() {
+  return SEMESTERS.flatMap((s) => plan[s]);
+}
+
+// ---------- 화면 뼈대 ----------
+function buildSemesterColumns() {
+  const wrap = document.getElementById("semesters");
+  for (const s of SEMESTERS) {
+    const [year, term] = s.split("-");
+    wrap.insertAdjacentHTML(
+      "beforeend",
+      `<div class="semester">
+         <div class="semester-head">
+           <h3>${year}학년 ${term}학기</h3>
+           <span class="credits" id="credits-${s}"></span>
+         </div>
+         <div class="course-list" data-semester="${s}"></div>
+       </div>`
+    );
+  }
+
+  // 학기 칸: 서로 자유롭게 옮길 수 있음
+  document.querySelectorAll(".semester .course-list").forEach((el) => {
+    new Sortable(el, { group: "plan", animation: 150, onEnd: onDragEnd });
+  });
+
+  // 과목 목록: 학기에서 다시 끌어오면 배치 취소
+  new Sortable(document.getElementById("pool"), {
+    group: "plan",
+    sort: false,
+    animation: 150,
+    onEnd: onDragEnd,
+  });
+
+  // 영역 블록: 복사해서 꺼내 쓰기 (원본은 그대로 남음)
+  new Sortable(document.getElementById("palette"), {
+    group: { name: "plan", pull: "clone", put: false },
+    sort: false,
+    animation: 150,
+    onEnd: onDragEnd,
+  });
+}
+
+// 드래그가 끝나면 학기 칸에 놓인 블록 순서를 그대로 읽어 plan 에 저장
+function onDragEnd() {
+  for (const s of SEMESTERS) {
+    const list = document.querySelector(`.course-list[data-semester="${s}"]`);
+    plan[s] = [...list.children].map((el) => {
+      let uid = el.dataset.uid;
+      // 영역 블록 원본을 막 꺼낸 경우 → 새 꼬리표 달기
+      if (courseById[uid] && courseById[uid].placeholder) {
+        uid = uid + "@" + Math.random().toString(36).slice(2, 7);
+      }
+      return uid;
+    });
+  }
+  savePlan();
+  render();
+}
+
+// ---------- 그리기 ----------
+function courseBlock(uid) {
+  const c = courseById[baseId(uid)];
+  const badges = [];
+  if (c.required) badges.push(`<span class="badge req">필수</span>`);
+  if (c.minor_group) badges.push(`<span class="badge minor">부전공 ${c.minor_group}</span>`);
+  return `<div class="course cat-${c.category} ${c.placeholder ? "placeholder" : ""}" data-uid="${uid}">
+            <div class="name">${c.name}</div>
+            <div class="meta"><span>${c.credits}학점</span><span>${c.category}</span>${badges.join("")}</div>
+          </div>`;
+}
+
+function matchesFilter(c) {
+  if (keyword && !c.name.toLowerCase().includes(keyword)) return false;
+  if (filter === "major") return c.category === "전공선택";
+  if (filter === "liberal") return ["기초교양", "핵심교양", "자유교양"].includes(c.category);
+  if (filter === "minor") return !!c.minor_group;
+  return true;
+}
+
+function render() {
+  const placed = new Set(placedUids());
+
+  // 학기 칸
+  for (const s of SEMESTERS) {
+    const list = document.querySelector(`.course-list[data-semester="${s}"]`);
+    list.innerHTML = plan[s].map(courseBlock).join("");
+    const sum = plan[s].reduce((acc, uid) => acc + courseById[baseId(uid)].credits, 0);
+    document.getElementById(`credits-${s}`).textContent = `${sum}학점`;
+  }
+
+  // 영역 블록
+  const blocks = courses.filter((c) => c.placeholder && matchesFilter(c));
+  document.getElementById("palette").innerHTML = blocks.map((c) => courseBlock(c.id)).join("");
+  document.getElementById("palette-title").hidden = blocks.length === 0;
+
+  // 아직 안 놓은 과목
+  const remaining = courses.filter((c) => !c.placeholder && !placed.has(c.id));
+  const shown = remaining.filter(matchesFilter);
+  document.getElementById("pool").innerHTML = shown.map((c) => courseBlock(c.id)).join("");
+  document.getElementById("pool-count").textContent = `${shown.length}개`;
+
+  renderStatus();
+}
+
+// ---------- 졸업요건 계산 ----------
+function sumCredits(list) {
+  return list.reduce((acc, c) => acc + c.credits, 0);
+}
+
+function computeStatus() {
+  const placed = placedUids().map((uid) => courseById[baseId(uid)]);
+  const total = sumCredits(placed);
+  const byCat = (name) => placed.filter((c) => c.category === name);
+
+  // 이수구분별 (일반선택은 마지막에 따로 계산)
+  const cats = {};
+  for (const cat of req.categories) {
+    if (cat.name === "일반선택") continue;
+    const row = { name: cat.name, min: cat.min_credits, got: sumCredits(byCat(cat.name)) };
+    if (cat.areas) {
+      row.areas = cat.areas.map((a) => ({
+        name: a.name,
+        min: a.min_credits,
+        got: sumCredits(byCat(cat.name).filter((c) => c.name.includes(`(${a.name})`))),
+      }));
+      // 핵심교양은 영역별 최저학점까지만 인정, 넘는 건 일반선택으로
+      row.counted = row.areas.reduce((acc, a) => acc + Math.min(a.got, a.min), 0);
+    } else {
+      row.counted = Math.min(row.got, row.min);
+    }
+    cats[cat.name] = row;
+  }
+
+  // 일반선택 = 전체 학점에서 다른 영역 최저학점으로 쓰인 만큼을 뺀 나머지
+  const general = req.categories.find((c) => c.name === "일반선택");
+  const usedElsewhere = Object.values(cats).reduce((acc, r) => acc + r.counted, 0);
+  cats["일반선택"] = { name: "일반선택", min: general.min_credits, got: total - usedElsewhere, note: general.note };
+
+  // 교양 합계 상한
+  const liberal = sumCredits(placed.filter((c) => ["기초교양", "핵심교양", "자유교양"].includes(c.category)));
+
+  // 필수 과목
+  const placedIds = new Set(placed.map((c) => c.id));
+  const required = req.required_courses.map((id) => ({ course: courseById[id], ok: placedIds.has(id) }));
+  const chooseOne = req.choose_one.map((rule) => ({
+    names: rule.courses.map((id) => courseById[id].name),
+    ok: rule.courses.some((id) => placedIds.has(id)),
+    note: rule.note,
+  }));
+
+  // 부전공: 중복인정(주전공으로 들은 A그룹, 최대 6) + A그룹(그 외) + B그룹
+  const m = req.minor;
+  const overlapRaw = sumCredits(placed.filter((c) => c.minor_group === "A" && c.category === "전공선택"));
+  const overlap = Math.min(overlapRaw, m.max_overlap_credits);
+  const aOnly = sumCredits(placed.filter((c) => c.minor_group === "A" && c.category !== "전공선택"));
+  const b = sumCredits(placed.filter((c) => c.minor_group === "B"));
+  const minor = {
+    name: m.name,
+    min: m.min_credits,
+    got: overlap + aOnly + b,
+    overlap: { got: overlap, raw: overlapRaw, max: m.max_overlap_credits },
+    a: { got: aOnly, min: m.groups.A.min_credits },
+    b: { got: b, min: m.groups.B.min_credits },
+  };
+
+  return { total, cats, liberal, required, chooseOne, minor };
+}
+
+function bar(label, got, min, extraClass = "", catClass = "") {
+  const pct = Math.min(100, min ? (got / min) * 100 : 0);
+  const done = got >= min ? "done" : "";
+  return `<div class="req-row ${extraClass} ${done} ${catClass}">
+            <div class="label"><span>${label}</span><span class="num">${got} / ${min}</span></div>
+            <div class="bar"><span style="width:${pct}%"></span></div>
+          </div>`;
+}
+
+function renderStatus() {
+  const st = computeStatus();
+  let html = `<h2>졸업요건 현황</h2>
+    <div class="total-box">
+      <div class="big">${st.total}<small> / ${req.total_credits}학점</small></div>
+    </div>`;
+  html += bar("총 이수학점", st.total, req.total_credits);
+
+  html += `<div class="section-title">이수구분별</div>`;
+  for (const row of Object.values(st.cats)) {
+    html += bar(row.name, row.got, row.min, "", `cat-${row.name}`);
+    if (row.areas) {
+      for (const a of row.areas) html += bar(a.name, a.got, a.min, "sub", `cat-${row.name}`);
+    }
+    if (row.note) html += `<p class="note">${row.note}</p>`;
+  }
+  html += `<p class="note">교양 합계 ${st.liberal} / 최대 ${req.liberal_arts_max_credits}학점</p>`;
+  if (st.liberal > req.liberal_arts_max_credits) {
+    html += `<p class="warn">교양이 ${req.liberal_arts_max_credits}학점을 넘었어요</p>`;
+  }
+
+  const reqDone = st.required.filter((r) => r.ok).length + st.chooseOne.filter((r) => r.ok).length;
+  const reqAll = st.required.length + st.chooseOne.length;
+  html += `<div class="section-title">필수 과목 (${reqDone} / ${reqAll})</div><ul class="check-list">`;
+  for (const r of st.required) {
+    html += `<li class="${r.ok ? "ok" : "no"}">${r.ok ? "✔" : "○"} ${r.course.name}</li>`;
+  }
+  for (const r of st.chooseOne) {
+    html += `<li class="${r.ok ? "ok" : "no"}" title="${r.note}">${r.ok ? "✔" : "○"} ${r.names.join(" / ")} 택1</li>`;
+  }
+  html += `</ul>`;
+
+  const mi = st.minor;
+  html += `<div class="section-title">부전공: ${mi.name}</div>`;
+  html += bar("부전공 합계", mi.got, mi.min);
+  html += bar("중복인정 (주전공으로 들은 A그룹)", mi.overlap.got, mi.overlap.max, "sub");
+  if (mi.overlap.raw > mi.overlap.max) {
+    html += `<p class="note">A그룹 전공과목 ${mi.overlap.raw}학점 중 ${mi.overlap.max}학점까지만 인정</p>`;
+  }
+  html += bar("A그룹", mi.a.got, mi.a.min, "sub");
+  html += bar("B그룹", mi.b.got, mi.b.min, "sub");
+  html += `<p class="note">중복인정 학점은 주전공과 부전공에 모두 반영되지만 총 이수학점에는 한 번만 들어가요. ${req.graduation_certification}</p>`;
+
+  document.getElementById("status").innerHTML = html;
+}
+
+// ---------- 과목 설명 팝업 ----------
+function openModal(uid) {
+  const c = courseById[baseId(uid)];
+  const semesterOf = SEMESTERS.find((s) => plan[s].includes(uid));
+  const prereq = c.prerequisites.map((id) => courseById[id]?.name || id).join(", ") || "없음";
+  const rows = [
+    ["학점", `${c.credits}학점`],
+    ["이수구분", c.category + (c.required ? " · 필수" : "")],
+    ["부전공", c.minor_group ? `${c.minor_group}그룹` : "해당 없음"],
+    ["권장 학년", c.years.map((y) => `${y}학년`).join(", ")],
+    ["개설 학기", c.semesters.map((s) => `${s}학기`).join(", ")],
+    ["선수과목", prereq],
+    ["배치", semesterOf ? semesterOf.replace("-", "학년 ") + "학기" : "아직 안 놓음"],
+  ];
+  if (c.note) rows.push(["메모", c.note]);
+
+  document.getElementById("modal-body").innerHTML = `
+    <h2>${c.name}</h2>
+    <p class="en">${c.name_en || ""}</p>
+    <dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
+    <div class="desc">${c.description || "과목 설명이 아직 없어요."}</div>`;
+  document.getElementById("modal").classList.remove("hidden");
+}
+
+function closeModal() {
+  document.getElementById("modal").classList.add("hidden");
+}
+
+// ---------- 버튼, 검색, 클릭 ----------
+function setupControls() {
+  // 블록 클릭 → 설명 팝업
+  document.addEventListener("click", (e) => {
+    const block = e.target.closest(".course");
+    if (block) openModal(block.dataset.uid);
+  });
+  document.getElementById("modal-close").addEventListener("click", closeModal);
+  document.getElementById("modal").addEventListener("click", (e) => {
+    if (e.target.id === "modal") closeModal();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeModal();
+  });
+
+  document.getElementById("tabs").addEventListener("click", (e) => {
+    const btn = e.target.closest("button");
+    if (!btn) return;
+    filter = btn.dataset.filter;
+    document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b === btn));
+    render();
+  });
+
+  document.getElementById("search").addEventListener("input", (e) => {
+    keyword = e.target.value.trim().toLowerCase();
+    render();
+  });
+
+  document.getElementById("reset-btn").addEventListener("click", () => {
+    if (!confirm("배치한 과목을 모두 지울까요?")) return;
+    plan = Object.fromEntries(SEMESTERS.map((s) => [s, []]));
+    savePlan();
+    render();
+  });
+}
+
+init();
