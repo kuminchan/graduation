@@ -63,6 +63,6 @@ python scripts/build_data.py
 
 ### 파일을 고칠 때
 
-`app.js`나 `style.css`를 고치면 `index.html` 안의 `?v=10` 숫자를 1 올려 주세요. 안 그러면 브라우저가 예전 파일을 기억해서 새 화면과 안 맞을 수 있어요.
+`app.js`나 `style.css`를 고치면 `index.html` 안의 `?v=` 숫자를 1 올려 주세요(그림 파일을 바꿀 때도 마찬가지). 안 그러면 브라우저가 예전 파일을 기억해서 새 화면과 안 맞을 수 있어요.
 
 배치·성적은 브라우저(localStorage)에 저장되고, 페이지를 열 때마다 `graduation-backup`에 한 번 더 백업돼요.
