@@ -9,6 +9,12 @@
 const SEMESTERS = ["1-1", "1-2", "2-1", "2-2", "3-1", "3-2", "4-1", "4-2"];
 const STORAGE_KEY = "graduation-plan-v1";
 const CUSTOM_KEY = "graduation-custom-v1"; // 직접 추가한 과목
+const GRADES_KEY = "graduation-grades-v1"; // 받은 성적 { uid: "A+" }
+
+// 4.5 만점 기준 성적 → 평점
+const GRADE_POINTS = { "A+": 4.5, A: 4.0, "B+": 3.5, B: 3.0, "C+": 2.5, C: 2.0, "D+": 1.5, D: 1.0, F: 0 };
+const PASS_GRADES = ["P", "N"]; // P/N 과목용 (평점 계산에서 빠짐)
+let grades = {};
 
 // 직접 추가할 때 고를 수 있는 구분
 const CUSTOM_TYPES = [
@@ -40,6 +46,7 @@ async function init() {
 
   document.getElementById("program").textContent = req.program;
   plan = loadPlan();
+  grades = JSON.parse(localStorage.getItem(GRADES_KEY) || "{}");
 
   buildSemesterColumns();
   setupControls();
@@ -121,6 +128,54 @@ function esc(text) {
 
 function savePlan() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(plan));
+  // 학기에서 빠진 과목의 성적은 지운다
+  const placed = new Set(placedUids());
+  for (const uid of Object.keys(grades)) if (!placed.has(uid)) delete grades[uid];
+  saveGrades();
+}
+
+function saveGrades() {
+  localStorage.setItem(GRADES_KEY, JSON.stringify(grades));
+}
+
+// ---------- 성적 / 평점 ----------
+function isPassFail(c) {
+  return (c.note || "").startsWith("P/N");
+}
+
+function gradeOptions(c) {
+  return isPassFail(c) ? PASS_GRADES : Object.keys(GRADE_POINTS);
+}
+
+// "A+" → "A", "B+" → "B" ... 색 구분용
+function gradeClass(g) {
+  if (g === "A+") return "g-ap";
+  if (g === "P") return "g-p";
+  if (g === "N") return "g-f";
+  return "g-" + g[0].toLowerCase();
+}
+
+// uid 목록의 평점 평균 (P/N, 성적 없는 과목은 빠짐)
+function gpa(uids) {
+  let points = 0;
+  let credits = 0;
+  for (const uid of uids) {
+    const g = grades[uid];
+    if (!(g in GRADE_POINTS)) continue;
+    const c = courseById[baseId(uid)];
+    points += GRADE_POINTS[g] * c.credits;
+    credits += c.credits;
+  }
+  return credits ? points / credits : null;
+}
+
+function fmtGpa(v) {
+  return v === null ? "-" : v.toFixed(2);
+}
+
+// F, N 을 받은 과목은 이수학점으로 인정되지 않음
+function isFailed(uid) {
+  return grades[uid] === "F" || grades[uid] === "N";
 }
 
 function placedUids() {
@@ -193,6 +248,7 @@ function courseBlock(uid, removable = false) {
   const catLabel = c.area ? `${c.category}(${c.area})` : c.category;
   return `<div class="course cat-${c.category} ${c.placeholder ? "placeholder" : ""}" data-uid="${uid}">
             ${removable ? `<button class="remove" title="빼기" aria-label="빼기">✕</button>` : ""}
+            ${grades[uid] ? `<span class="grade ${gradeClass(grades[uid])}">${grades[uid]}</span>` : ""}
             <div class="name">${esc(c.name)}</div>
             <div class="meta"><span>${c.credits}학점</span><span>${catLabel}</span>${badges.join("")}</div>
           </div>`;
@@ -214,7 +270,8 @@ function render() {
     const list = document.querySelector(`.course-list[data-semester="${s}"]`);
     list.innerHTML = plan[s].map((uid) => courseBlock(uid, true)).join("");
     const sum = plan[s].reduce((acc, uid) => acc + courseById[baseId(uid)].credits, 0);
-    document.getElementById(`credits-${s}`).textContent = `${sum}학점`;
+    const g = gpa(plan[s]);
+    document.getElementById(`credits-${s}`).textContent = `${sum}학점` + (g === null ? "" : ` · 평점 ${fmtGpa(g)}`);
   }
 
   // 영역 블록
@@ -237,7 +294,9 @@ function sumCredits(list) {
 }
 
 function computeStatus() {
-  const placed = placedUids().map((uid) => courseById[baseId(uid)]);
+  const placed = placedUids()
+    .filter((uid) => !isFailed(uid))
+    .map((uid) => courseById[baseId(uid)]);
   const total = sumCredits(placed);
   const byCat = (name) => placed.filter((c) => c.category === name);
 
@@ -311,6 +370,13 @@ function renderStatus() {
     <div class="total-box">
       <div class="big">${st.total}<small> / ${req.total_credits}학점</small></div>
     </div>`;
+  const all = placedUids();
+  const major = all.filter((uid) => courseById[baseId(uid)].category === "전공선택");
+  html += `<div class="gpa-box">
+      <div><span>전체 평점</span><b>${fmtGpa(gpa(all))}</b></div>
+      <div><span>전공 평점</span><b>${fmtGpa(gpa(major))}</b></div>
+    </div>
+    <p class="note">4.5 만점. 성적을 넣은 과목만 계산하고, P/N 과목은 빠져요. F·N 과목은 이수학점에서 빠져요.</p>`;
   html += bar("총 이수학점", st.total, req.total_credits);
 
   html += `<div class="section-title">이수구분별</div>`;
@@ -371,9 +437,25 @@ function openModal(uid) {
     <h2>${esc(c.name)}</h2>
     <p class="en">${c.name_en || ""}</p>
     <dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
+    ${semesterOf ? gradePicker(uid, c) : ""}
     <div class="desc">${c.description || "과목 설명이 아직 없어요."}</div>
     ${c.custom ? `<button class="danger" id="delete-custom" data-id="${c.id}">이 과목 삭제</button>` : ""}`;
   document.getElementById("modal").classList.remove("hidden");
+}
+
+// 받은 성적 고르기 (학기에 놓인 과목만)
+function gradePicker(uid, c) {
+  const opts = [...gradeOptions(c), ""];
+  return `<div class="grade-picker">
+      <div class="gp-label">받은 성적</div>
+      ${opts
+        .map((g) => {
+          const on = (grades[uid] || "") === g ? "on" : "";
+          const cls = g ? gradeClass(g) : "g-none";
+          return `<button class="gp ${cls} ${on}" data-uid="${uid}" data-grade="${g}">${g || "아직"}</button>`;
+        })
+        .join("")}
+    </div>`;
 }
 
 // 직접 추가 입력창
@@ -428,6 +510,17 @@ function setupControls() {
     addCustomCourse(name, credits, CUSTOM_TYPES[Number(form.type.value)]);
     closeModal();
   });
+  // 성적 버튼
+  document.getElementById("modal").addEventListener("click", (e) => {
+    const btn = e.target.closest(".gp");
+    if (!btn) return;
+    if (btn.dataset.grade) grades[btn.dataset.uid] = btn.dataset.grade;
+    else delete grades[btn.dataset.uid];
+    saveGrades();
+    render();
+    document.querySelectorAll(".gp").forEach((b) => b.classList.toggle("on", b === btn));
+  });
+
   document.getElementById("modal").addEventListener("click", (e) => {
     if (e.target.id !== "delete-custom") return;
     if (!confirm("직접 추가한 이 과목을 지울까요?")) return;

@@ -202,6 +202,39 @@ button { font: inherit; cursor: pointer; }
 .modal-box dd { margin: 0; }
 .modal-box .desc { line-height: 1.6; background: #f7f8fa; padding: 10px; border-radius: 8px; }
 
+/* ===== 성적 ===== */
+.g-ap { --g: #0f7b4f; }
+.g-a  { --g: #1d9a6c; }
+.g-b  { --g: #2f6fdf; }
+.g-c  { --g: #d4a106; }
+.g-d  { --g: #e07a1e; }
+.g-f  { --g: #c62828; }
+.g-p  { --g: #7a7f88; }
+.g-none { --g: #aaa; }
+.course .grade {
+  position: absolute; right: 8px; bottom: 6px;
+  min-width: 28px; text-align: center;
+  padding: 1px 6px; border-radius: 6px;
+  background: var(--g); color: #fff;
+  font-weight: 700; font-size: 12px;
+}
+.course:has(.grade) .meta { padding-right: 36px; }
+.gpa-box { display: flex; gap: 8px; margin: 6px 0 2px; }
+.gpa-box > div {
+  flex: 1; background: #f4f6f9; border-radius: 8px; padding: 8px;
+  display: flex; flex-direction: column; align-items: center;
+}
+.gpa-box span { font-size: 12px; color: #777; }
+.gpa-box b { font-size: 20px; }
+.grade-picker { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin: 0 0 12px; }
+.gp-label { width: 100%; font-size: 13px; color: #888; }
+.gp {
+  min-width: 38px; padding: 5px 8px;
+  border: 1.5px solid var(--g); border-radius: 6px;
+  background: #fff; color: var(--g); font-weight: 700;
+}
+.gp.on { background: var(--g); color: #fff; }
+
 /* ===== 직접 추가 ===== */
 .add-btn {
   width: 100%;
