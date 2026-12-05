@@ -28,6 +28,14 @@ button { font: inherit; cursor: pointer; }
   border-bottom: 1px solid #e3e5e8;
 }
 .topbar h1 { font-size: 18px; margin: 0; }
+.topbar { position: relative; }
+.topbar .slogan {
+  position: absolute; left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+  height: 24px; width: auto;
+  pointer-events: none;
+}
+@media (max-width: 900px) { .topbar .slogan { display: none; } }
 .topbar .logo { width: 32px; height: 32px; margin-right: -4px; }
 .spacer { flex: 1; }
 .ghost {
