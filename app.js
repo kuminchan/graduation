@@ -23,6 +23,31 @@ const GRADE_POINTS = { "A+": 4.5, A: 4.0, "B+": 3.5, B: 3.0, "C+": 2.5, C: 2.0, 
 const PASS_GRADES = ["P", "N"]; // P/N 과목용 (평점 계산에서 빠짐)
 let grades = {};
 const NAMES_KEY = "graduation-names-v1"; // 영역 블록에 붙인 과목 이름 { uid: "철학의 이해" }
+const CREDITS_KEY = "graduation-credits-v1"; // 영역 블록에 바꿔 둔 학점 { uid: 2 }
+let creditOverrides = {};
+
+// 목록에 없는 전공 과목용 영역 블록 (여러 번 꺼내 쓰고 이름·학점을 바꿀 수 있음)
+const MAJOR_BLOCK = {
+  id: "p_major",
+  name: "전공선택",
+  name_en: "",
+  credits: 3,
+  category: "전공선택",
+  minor_group: null,
+  required: false,
+  years: [],
+  semesters: [],
+  prerequisites: [],
+  description: "목록에 없는 전공 과목 자리입니다. 학기에 놓은 뒤 이름과 학점을 바꿀 수 있습니다.",
+  note: null,
+  placeholder: true,
+};
+
+// 학기에 놓인 블록(uid)의 과목 정보. 영역 블록에 학점을 바꿔 뒀으면 그 학점으로
+function courseOf(uid) {
+  const c = courseById[baseId(uid)];
+  return uid in creditOverrides ? { ...c, credits: creditOverrides[uid] } : c;
+}
 let names = {};
 const TERMFREE_KEY = "graduation-termfree-v1"; // 학기 제한을 풀어 둔 과목 id 목록
 let termFree = new Set();
@@ -81,6 +106,7 @@ async function init() {
   ]);
   courses = c;
   req = r;
+  courses.unshift(MAJOR_BLOCK);
   courses.push(...loadCustom());
   courses.forEach((course) => (courseById[course.id] = course));
 
@@ -88,6 +114,7 @@ async function init() {
   plan = loadPlan();
   grades = JSON.parse(localStorage.getItem(GRADES_KEY) || "{}");
   names = JSON.parse(localStorage.getItem(NAMES_KEY) || "{}");
+  creditOverrides = JSON.parse(localStorage.getItem(CREDITS_KEY) || "{}");
   termFree = new Set(JSON.parse(localStorage.getItem(TERMFREE_KEY) || "[]"));
 
   buildSemesterColumns();
@@ -131,7 +158,7 @@ function loadPlan() {
 // 페이지를 열 때마다 마지막 저장 상태를 백업 (실수로 지워져도 되살릴 수 있게)
 function backupStorage() {
   const snapshot = {};
-  for (const key of [STORAGE_KEY, CUSTOM_KEY, GRADES_KEY, NAMES_KEY, TERMFREE_KEY]) {
+  for (const key of [STORAGE_KEY, CUSTOM_KEY, GRADES_KEY, NAMES_KEY, TERMFREE_KEY, CREDITS_KEY]) {
     const v = localStorage.getItem(key);
     if (v) snapshot[key] = v;
   }
@@ -197,6 +224,8 @@ function savePlan() {
   const placed = new Set([...placedUids(), ...Object.values(keptAside).flat()]);
   for (const uid of Object.keys(grades)) if (!placed.has(uid)) delete grades[uid];
   for (const uid of Object.keys(names)) if (!placed.has(uid)) delete names[uid];
+  for (const uid of Object.keys(creditOverrides)) if (!placed.has(uid)) delete creditOverrides[uid];
+  localStorage.setItem(CREDITS_KEY, JSON.stringify(creditOverrides));
   saveGrades();
   saveNames();
 }
@@ -233,7 +262,7 @@ function gpa(uids) {
   for (const uid of uids) {
     const g = grades[uid];
     if (!(g in GRADE_POINTS)) continue;
-    const c = courseById[baseId(uid)];
+    const c = courseOf(uid);
     points += GRADE_POINTS[g] * c.credits;
     credits += c.credits;
   }
@@ -372,7 +401,7 @@ function onDragEnd() {
 
 // ---------- 그리기 ----------
 function courseBlock(uid, removable = false, sem = null) {
-  const c = courseById[baseId(uid)];
+  const c = courseOf(uid);
   const badges = [];
   if (c.required) badges.push(`<span class="badge req">필수</span>`);
   if (c.minor_group) badges.push(`<span class="badge minor">부전공 ${c.minor_group}</span>`);
@@ -415,7 +444,7 @@ function render() {
   for (const s of SEMESTERS) {
     const list = document.querySelector(`.course-list[data-semester="${s}"]`);
     list.innerHTML = plan[s].map((uid) => courseBlock(uid, true, s)).join("");
-    const sum = plan[s].reduce((acc, uid) => acc + courseById[baseId(uid)].credits, 0);
+    const sum = plan[s].reduce((acc, uid) => acc + courseOf(uid).credits, 0);
     const g = gpa(plan[s]);
     document.getElementById(`credits-${s}`).textContent = `${sum}학점` + (g === null ? "" : ` · 평점 ${fmtGpa(g)}`);
   }
@@ -442,7 +471,7 @@ function sumCredits(list) {
 function computeStatus() {
   const placed = placedUids()
     .filter((uid) => !isFailed(uid))
-    .map((uid) => courseById[baseId(uid)]);
+    .map((uid) => courseOf(uid));
   const total = sumCredits(placed);
   const byCat = (name) => placed.filter((c) => c.category === name);
 
@@ -570,7 +599,7 @@ function renderStatus() {
 
 // ---------- 과목 설명 팝업 ----------
 function openModal(uid) {
-  const c = courseById[baseId(uid)];
+  const c = courseOf(uid);
   const semesterOf = SEMESTERS.find((s) => plan[s].includes(uid));
   const prereq = c.prerequisites.map((id) => courseById[id]?.name || id).join(", ") || "없음";
   const rows = [
@@ -593,6 +622,7 @@ function openModal(uid) {
         <input type="checkbox" id="term-free" data-id="${c.id}" ${termFree.has(c.id) ? "checked" : ""}>
         ${c.semesters[0]}학기 제한 풀기 <small>(다른 학기 칸에도 놓을 수 있게)</small>
       </label>` : ""}
+    ${semesterOf && c.placeholder ? blockEditor(uid, c) : ""}
     ${semesterOf ? gradePicker(uid, c) : ""}
     <div class="desc">${c.custom ? "직접 추가한 과목입니다." : c.description || "과목 설명이 아직 없습니다."}</div>
     ${c.custom ? `<button class="danger" id="delete-custom" data-id="${c.id}">이 과목 삭제</button>` : ""}`;
@@ -625,6 +655,15 @@ function startRename(uid) {
     if (e.key === "Escape") finish(false);
   });
   input.addEventListener("blur", () => finish(true));
+}
+
+// 영역 블록 이름·학점 바꾸기 (팝업 안)
+function blockEditor(uid, c) {
+  return `<form class="block-edit" data-uid="${uid}">
+      <label>과목 이름 <input name="bname" maxlength="40" value="${esc(names[uid] || "")}" placeholder="${esc(c.name)}"></label>
+      <label>학점 <input name="bcredits" type="number" min="0" max="9" value="${c.credits}"></label>
+      <button type="submit" class="primary">저장</button>
+    </form>`;
 }
 
 // 받은 성적 고르기 (학기에 놓인 과목만)
@@ -695,6 +734,22 @@ function setupControls() {
   document.getElementById("add-btn").addEventListener("click", openAddForm);
   document.getElementById("modal").addEventListener("submit", (e) => {
     e.preventDefault();
+    if (e.target.classList.contains("block-edit")) {
+      // 영역 블록 이름·학점 저장
+      const uid = e.target.dataset.uid;
+      const base = courseById[baseId(uid)];
+      const nm = e.target.bname.value.trim();
+      const cr = Number(e.target.bcredits.value);
+      if (nm && nm !== base.name) names[uid] = nm;
+      else delete names[uid];
+      if (Number.isFinite(cr) && cr >= 0 && cr !== base.credits) creditOverrides[uid] = cr;
+      else delete creditOverrides[uid];
+      saveNames();
+      localStorage.setItem(CREDITS_KEY, JSON.stringify(creditOverrides));
+      render();
+      closeModal();
+      return;
+    }
     const form = e.target;
     const name = form.name.value.trim();
     const credits = Number(form.credits.value);
