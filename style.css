@@ -39,11 +39,14 @@ button { font: inherit; cursor: pointer; }
 .topbar .logo { width: 46px; height: 46px; margin-right: -2px; }
 /* 아이콘 옆 학교 이름 (두 줄) */
 .brand { display: flex; flex-direction: column; line-height: 1; color: #575757; }
-.brand-ko { display: block; width: 134px; height: auto; } /* 원본 로고에서 잘라낸 글자 (투명 배경) */
+/* "국민대학교" 그림 폭을 아래 영어 줄 폭에 자동으로 맞춤 (글꼴이 달라도 양 끝이 맞게) */
+.brand { width: max-content; }
+.brand-ko { display: block; width: 0; min-width: 100%; height: auto; } /* 원본 로고에서 잘라낸 글자 (투명 배경) */
 .brand-en {
   margin-top: 4px;
   font-family: Georgia, "Times New Roman", serif;
   font-size: 10.5px; font-weight: 400; letter-spacing: .06em;
+  margin-right: -.06em; /* 마지막 글자 뒤 자간만큼 빼서 Y 끝에 맞춤 */
 }
 .spacer { flex: 1; }
 .ghost {
