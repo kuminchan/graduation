@@ -53,6 +53,7 @@ async function init() {
   courses.push(...loadCustom());
   courses.forEach((course) => (courseById[course.id] = course));
 
+  backupStorage();
   plan = loadPlan();
   grades = JSON.parse(localStorage.getItem(GRADES_KEY) || "{}");
   names = JSON.parse(localStorage.getItem(NAMES_KEY) || "{}");
@@ -69,19 +70,40 @@ function baseId(uid) {
   return uid.split("@")[0];
 }
 
+// 화면에 못 띄우는 항목(없어진 과목, 모르는 학기 칸)은 지우지 않고 여기 보관했다가
+// 저장할 때 그대로 다시 넣는다. 나중에 데이터나 학기 구조가 바뀌어도 기존 배치가 사라지지 않게.
+let keptAside = {};
+
 function loadPlan() {
   const empty = Object.fromEntries(SEMESTERS.map((s) => [s, []]));
+  keptAside = {};
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if (!raw) return empty;
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (!saved) return empty;
-    for (const s of SEMESTERS) {
-      // 데이터가 바뀌어 없어진 과목은 버린다
-      empty[s] = (saved[s] || []).filter((uid) => courseById[baseId(uid)]);
+    const saved = JSON.parse(raw);
+    for (const [key, uids] of Object.entries(saved)) {
+      if (!Array.isArray(uids)) continue;
+      const known = SEMESTERS.includes(key) ? uids.filter((uid) => courseById[baseId(uid)]) : [];
+      const unknown = uids.filter((uid) => !known.includes(uid));
+      if (SEMESTERS.includes(key)) empty[key] = known;
+      if (unknown.length) keptAside[key] = unknown;
     }
   } catch (e) {
+    // 읽지 못한 원본은 따로 보관해 둔다 (덮어쓰기 방지)
     console.warn("저장된 계획을 읽지 못했어요", e);
+    localStorage.setItem(STORAGE_KEY + "-broken", raw);
   }
   return empty;
+}
+
+// 페이지를 열 때마다 마지막 저장 상태를 백업 (실수로 지워져도 되살릴 수 있게)
+function backupStorage() {
+  const snapshot = {};
+  for (const key of [STORAGE_KEY, CUSTOM_KEY, GRADES_KEY, NAMES_KEY]) {
+    const v = localStorage.getItem(key);
+    if (v) snapshot[key] = v;
+  }
+  if (Object.keys(snapshot).length) localStorage.setItem("graduation-backup", JSON.stringify(snapshot));
 }
 
 // ---------- 직접 추가한 과목 ----------
@@ -136,9 +158,11 @@ function esc(text) {
 }
 
 function savePlan() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(plan));
+  const toSave = { ...plan };
+  for (const [key, uids] of Object.entries(keptAside)) toSave[key] = [...(toSave[key] || []), ...uids];
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
   // 학기에서 빠진 과목의 성적은 지운다
-  const placed = new Set(placedUids());
+  const placed = new Set([...placedUids(), ...Object.values(keptAside).flat()]);
   for (const uid of Object.keys(grades)) if (!placed.has(uid)) delete grades[uid];
   for (const uid of Object.keys(names)) if (!placed.has(uid)) delete names[uid];
   saveGrades();
@@ -617,4 +641,12 @@ function setupControls() {
   });
 }
 
-init();
+// 문제가 생기면 빈 화면 대신 안내를 띄운다. 저장된 배치는 브라우저에 그대로 남아 있음.
+init().catch((e) => {
+  console.error(e);
+  document.body.insertAdjacentHTML(
+    "afterbegin",
+    `<div class="load-error">화면을 불러오지 못했어요. 저장한 배치는 그대로 있어요.
+     <b>Ctrl + Shift + R</b>(맥은 Cmd + Shift + R)로 새로고침해 보세요.</div>`
+  );
+});
