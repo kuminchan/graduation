@@ -1,0 +1,101 @@
+{
+  "program": "AI빅데이터융합경영학과 2026학년도 입학생",
+  "total_credits": 130,
+  "categories": [
+    {
+      "name": "기초교양",
+      "min_credits": 7
+    },
+    {
+      "name": "핵심교양",
+      "min_credits": 15,
+      "areas": [
+        {
+          "name": "인문Ⅰ",
+          "min_credits": 3
+        },
+        {
+          "name": "인문Ⅱ",
+          "min_credits": 3
+        },
+        {
+          "name": "소통",
+          "min_credits": 3
+        },
+        {
+          "name": "글로벌",
+          "min_credits": 3
+        },
+        {
+          "name": "창의",
+          "min_credits": 3
+        }
+      ]
+    },
+    {
+      "name": "자유교양",
+      "min_credits": 2
+    },
+    {
+      "name": "전공선택",
+      "min_credits": 48
+    },
+    {
+      "name": "일반선택",
+      "min_credits": 58,
+      "note": "영역별 최저학점 초과분, 타과전공, 다(부)전공 학점이 여기로 들어감"
+    }
+  ],
+  "liberal_arts_max_credits": 50,
+  "required_courses": [
+    "c001",
+    "c002",
+    "c003",
+    "c004",
+    "c005",
+    "c006",
+    "c007",
+    "c009",
+    "c033",
+    "c034",
+    "c039",
+    "c042",
+    "c043",
+    "c044"
+  ],
+  "choose_one": [
+    {
+      "courses": [
+        "c008",
+        "c032"
+      ],
+      "note": "S-TEAM Class 미이수 시 사제동행세미나 이수"
+    }
+  ],
+  "max_credits_combined": [
+    {
+      "courses": [
+        "c008",
+        "c032"
+      ],
+      "max_credits": 4
+    }
+  ],
+  "graduation_certification": "심화전공 또는 다(부)전공 중 1가지 이상 이수 (부전공 이수로 충족)",
+  "minor": {
+    "name": "문화예술경영학",
+    "min_credits": 18,
+    "groups": {
+      "A": {
+        "min_credits": 6
+      },
+      "B": {
+        "min_credits": 6
+      }
+    },
+    "max_overlap_credits": 6,
+    "overlap_rule": "주전공(전공선택)으로 들은 A그룹 과목만 중복인정, 과목당 1회",
+    "overlap_counted_once_in_total": true,
+    "a_group_non_major_counts_as": "일반선택"
+  }
+}
