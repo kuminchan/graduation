@@ -39,7 +39,7 @@ button { font: inherit; cursor: pointer; }
 .topbar .logo { width: 46px; height: 46px; margin-right: -2px; }
 /* 아이콘 옆 학교 이름 (두 줄) */
 .brand { display: flex; flex-direction: column; line-height: 1; color: #575757; }
-.brand-ko { display: block; width: 131px; height: auto; } /* 원본 로고에서 잘라낸 글자 (투명 배경) */
+.brand-ko { display: block; width: 134px; height: auto; } /* 원본 로고에서 잘라낸 글자 (투명 배경) */
 .brand-en {
   margin-top: 4px;
   font-family: Georgia, "Times New Roman", serif;
