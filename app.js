@@ -156,7 +156,7 @@ function addCustomCourse(name, credits, type) {
     years: [],
     semesters: [],
     prerequisites: [],
-    description: "직접 추가한 과목이에요.",
+    description: "직접 추가한 과목입니다.",
     note: null,
     placeholder: false,
     custom: true,
@@ -299,7 +299,7 @@ function placementProblem(uid, sem) {
   // 1) 개설 학기: 계절학기는 제한 없음
   if (sem !== "계절" && c.semesters.length && !termFree.has(c.id)) {
     const term = Number(sem.split("-")[1]);
-    if (!c.semesters.includes(term)) return `${c.semesters.join("·")}학기에만 열려요`;
+    if (!c.semesters.includes(term)) return `${c.semesters.join("·")}학기에만 개설됩니다`;
   }
   // 2) 선이수 과목은 더 앞 학기에 있어야 함 (계절학기는 4-2 다음으로 침)
   const myIndex = SEMESTERS.indexOf(sem);
@@ -324,7 +324,7 @@ function checkMove(evt) {
   const problem = placementProblem(evt.dragged.dataset.uid, sem);
   if (problem) {
     dragBlocked = true;
-    showToast(`${semesterLabel(sem)}에 놓을 수 없어요 · ${problem}`);
+    showToast(`${semesterLabel(sem)}에 놓을 수 없습니다 · ${problem}`);
     return false;
   }
   return true;
@@ -533,7 +533,7 @@ function renderStatus() {
   }
   html += `<p class="note">교양 합계 ${st.liberal} / 최대 ${req.liberal_arts_max_credits}학점</p>`;
   if (st.liberal > req.liberal_arts_max_credits) {
-    html += `<p class="warn">교양이 ${req.liberal_arts_max_credits}학점을 넘었어요</p>`;
+    html += `<p class="warn">교양이 ${req.liberal_arts_max_credits}학점을 넘었습니다</p>`;
   }
 
   const reqDone = st.required.filter((r) => r.ok).length + st.chooseOne.filter((r) => r.ok).length;
@@ -586,7 +586,7 @@ function openModal(uid) {
         ${c.semesters[0]}학기 제한 풀기 <small>(다른 학기 칸에도 놓을 수 있게)</small>
       </label>` : ""}
     ${semesterOf ? gradePicker(uid, c) : ""}
-    <div class="desc">${c.description || "과목 설명이 아직 없어요."}</div>
+    <div class="desc">${c.custom ? "직접 추가한 과목입니다." : c.description || "과목 설명이 아직 없습니다."}</div>
     ${c.custom ? `<button class="danger" id="delete-custom" data-id="${c.id}">이 과목 삭제</button>` : ""}`;
   document.getElementById("modal").classList.remove("hidden");
 }
@@ -638,7 +638,7 @@ function gradePicker(uid, c) {
 function openAddForm() {
   document.getElementById("modal-body").innerHTML = `
     <h2>과목 직접 추가</h2>
-    <p class="en">목록에 없는 핵심교양·자유교양 과목을 넣을 수 있어요.</p>
+    <p class="en">목록에 없는 핵심교양·자유교양 과목을 넣을 수 있습니다.</p>
     <form id="add-form" class="add-form">
       <label>과목 이름 <input name="name" required maxlength="40" placeholder="예: 영화로 읽는 철학"></label>
       <label>학점 <input name="credits" type="number" min="1" max="6" value="3" required></label>
@@ -647,7 +647,7 @@ function openAddForm() {
           ${CUSTOM_TYPES.map((t, i) => `<option value="${i}" ${t.category === "자유교양" ? "selected" : ""}>${t.label}</option>`).join("")}
         </select>
       </label>
-      <p class="note">자유교양 최저학점(2)을 넘는 학점과, 핵심교양 영역별 3학점을 넘는 학점은 자동으로 일반선택에 들어가요.</p>
+      <p class="note">자유교양 최저학점(2)을 넘는 학점과, 핵심교양 영역별 3학점을 넘는 학점은 자동으로 일반선택에 들어갑니다.</p>
       <button type="submit" class="primary">추가하기</button>
     </form>`;
   document.getElementById("modal").classList.remove("hidden");
@@ -717,7 +717,7 @@ function setupControls() {
 
   document.getElementById("modal").addEventListener("click", (e) => {
     if (e.target.id !== "delete-custom") return;
-    if (!confirm("직접 추가한 이 과목을 지울까요?")) return;
+    if (!confirm("직접 추가한 이 과목을 삭제하시겠습니까?")) return;
     deleteCustomCourse(e.target.dataset.id);
     closeModal();
   });
@@ -750,7 +750,7 @@ function setupControls() {
   });
 
   document.getElementById("reset-btn").addEventListener("click", () => {
-    if (!confirm("배치한 과목을 모두 지울까요?")) return;
+    if (!confirm("배치한 과목을 모두 삭제하시겠습니까?")) return;
     plan = Object.fromEntries(SEMESTERS.map((s) => [s, []]));
     savePlan();
     render();
@@ -762,7 +762,7 @@ init().catch((e) => {
   console.error(e);
   document.body.insertAdjacentHTML(
     "afterbegin",
-    `<div class="load-error">화면을 불러오지 못했어요. 저장한 배치는 그대로 있어요.
-     <b>Ctrl + Shift + R</b>(맥은 Cmd + Shift + R)로 새로고침해 보세요.</div>`
+    `<div class="load-error">화면을 불러오지 못했습니다. 저장한 배치는 그대로 남아 있습니다.
+     <b>Ctrl + Shift + R</b>(맥은 Cmd + Shift + R)로 새로고침해 주십시오.</div>`
   );
 });

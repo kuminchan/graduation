@@ -168,7 +168,7 @@ button { font: inherit; cursor: pointer; }
 }
 .semester .course-list:empty { border-color: #e3e5e8; }
 .semester .course-list:empty::after {
-  content: "여기로 과목을 끌어오세요";
+  content: "여기로 과목을 끌어다 놓으십시오";
   color: #aaa;
   font-size: 12px;
   margin: auto;
