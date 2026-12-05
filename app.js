@@ -530,7 +530,6 @@ function renderStatus() {
     } else {
       html += bar(row.name, row.got, row.min, "", `cat-${row.name}`, !isGeneral);
     }
-    if (row.note) html += `<p class="note">${row.note}</p>`;
   }
   html += `<p class="note">교양 합계 ${st.liberal} / 최대 ${req.liberal_arts_max_credits}학점</p>`;
   if (st.liberal > req.liberal_arts_max_credits) {
@@ -557,7 +556,6 @@ function renderStatus() {
   }
   html += bar("A그룹", mi.a.got, mi.a.min, "sub");
   html += bar("B그룹", mi.b.got, mi.b.min, "sub");
-  html += `<p class="note">중복인정 학점은 주전공과 부전공에 모두 반영되지만 총 이수학점에는 한 번만 들어가요. ${req.graduation_certification}</p>`;
 
   document.getElementById("status").innerHTML = html;
 }
