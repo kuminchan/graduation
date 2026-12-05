@@ -121,12 +121,13 @@ function onDragEnd() {
 }
 
 // ---------- 그리기 ----------
-function courseBlock(uid) {
+function courseBlock(uid, removable = false) {
   const c = courseById[baseId(uid)];
   const badges = [];
   if (c.required) badges.push(`<span class="badge req">필수</span>`);
   if (c.minor_group) badges.push(`<span class="badge minor">부전공 ${c.minor_group}</span>`);
   return `<div class="course cat-${c.category} ${c.placeholder ? "placeholder" : ""}" data-uid="${uid}">
+            ${removable ? `<button class="remove" title="빼기" aria-label="빼기">✕</button>` : ""}
             <div class="name">${c.name}</div>
             <div class="meta"><span>${c.credits}학점</span><span>${c.category}</span>${badges.join("")}</div>
           </div>`;
@@ -146,7 +147,7 @@ function render() {
   // 학기 칸
   for (const s of SEMESTERS) {
     const list = document.querySelector(`.course-list[data-semester="${s}"]`);
-    list.innerHTML = plan[s].map(courseBlock).join("");
+    list.innerHTML = plan[s].map((uid) => courseBlock(uid, true)).join("");
     const sum = plan[s].reduce((acc, uid) => acc + courseById[baseId(uid)].credits, 0);
     document.getElementById(`credits-${s}`).textContent = `${sum}학점`;
   }
@@ -314,8 +315,16 @@ function closeModal() {
 
 // ---------- 버튼, 검색, 클릭 ----------
 function setupControls() {
-  // 블록 클릭 → 설명 팝업
+  // 블록 클릭 → 설명 팝업 (✕ 버튼이면 학기에서 빼기)
   document.addEventListener("click", (e) => {
+    const removeBtn = e.target.closest(".remove");
+    if (removeBtn) {
+      const uid = removeBtn.closest(".course").dataset.uid;
+      for (const s of SEMESTERS) plan[s] = plan[s].filter((u) => u !== uid);
+      savePlan();
+      render();
+      return;
+    }
     const block = e.target.closest(".course");
     if (block) openModal(block.dataset.uid);
   });
