@@ -149,7 +149,9 @@ requirements = {
         "groups": {"A": {"min_credits": 6}, "B": {"min_credits": 6}},
         "max_overlap_credits": 6,
         "overlap_rule": "주전공(전공선택)으로 들은 A그룹 과목만 중복인정, 과목당 1회",
-        "overlap_counts_in_total_credits": 3,  # 민찬 설명 기준. 학과에 확인 필요
+        # 중복인정 과목은 주전공·부전공 요건을 동시에 채우지만,
+        # 총 졸업학점(130)에는 실제로 들은 학점만큼 한 번만 더한다 (두 번 세지 않음)
+        "overlap_counted_once_in_total": True,
         "a_group_non_major_counts_as": "일반선택",
     },
 }

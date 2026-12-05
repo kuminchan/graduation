@@ -95,7 +95,7 @@
     },
     "max_overlap_credits": 6,
     "overlap_rule": "주전공(전공선택)으로 들은 A그룹 과목만 중복인정, 과목당 1회",
-    "overlap_counts_in_total_credits": 3,
+    "overlap_counted_once_in_total": true,
     "a_group_non_major_counts_as": "일반선택"
   }
 }
