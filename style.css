@@ -28,7 +28,7 @@ button { font: inherit; cursor: pointer; }
   border-bottom: 1px solid #e3e5e8;
 }
 .topbar h1 { font-size: 18px; margin: 0; }
-.program { color: #666; flex: 1; }
+.spacer { flex: 1; }
 .ghost {
   background: none;
   border: 1px solid #ccd;
@@ -163,6 +163,11 @@ button { font: inherit; cursor: pointer; }
 .req-row .label .num { color: #666; }
 .req-row.done .label .num { color: #1d9a6c; font-weight: 600; }
 .req-row.sub { margin-left: 12px; }
+.req-row .over {
+  margin-left: 6px; font-size: 11px; color: #d6457a;
+  background: #fdebf2; border-radius: 4px; padding: 0 5px;
+}
+.semester.season { grid-column: 1 / -1; background: #fbfaf5; }
 .req-row.sub .label { font-size: 12px; }
 .bar { height: 7px; background: #eceef1; border-radius: 4px; overflow: hidden; margin-top: 3px; }
 .bar > span { display: block; height: 100%; background: var(--cat-color, #2f6fdf); }
