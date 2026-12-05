@@ -28,6 +28,7 @@ button { font: inherit; cursor: pointer; }
   border-bottom: 1px solid #e3e5e8;
 }
 .topbar h1 { font-size: 18px; margin: 0; }
+.topbar .logo { width: 32px; height: 32px; margin-right: -4px; }
 .spacer { flex: 1; }
 .ghost {
   background: none;
