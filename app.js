@@ -239,7 +239,14 @@ function buildSemesterColumns() {
 
   // 학기 칸: 서로 자유롭게 옮길 수 있음
   document.querySelectorAll(".semester .course-list").forEach((el) => {
-    new Sortable(el, { group: "plan", animation: 150, onEnd: onDragEnd, filter: "input", preventOnFilter: false });
+    new Sortable(el, {
+      group: "plan",
+      animation: 150,
+      onEnd: onDragEnd,
+      onMove: checkMove,
+      filter: "input",
+      preventOnFilter: false,
+    });
   });
 
   // 과목 목록: 학기에서 다시 끌어오면 배치 취소
@@ -248,6 +255,7 @@ function buildSemesterColumns() {
     sort: false,
     animation: 150,
     onEnd: onDragEnd,
+    onMove: checkMove,
   });
 
   // 영역 블록: 복사해서 꺼내 쓰기 (원본은 그대로 남음)
@@ -256,7 +264,50 @@ function buildSemesterColumns() {
     sort: false,
     animation: 150,
     onEnd: onDragEnd,
+    onMove: checkMove,
   });
+}
+
+// ---------- 놓을 수 있는지 검사 ----------
+// 개설 학기와 선이수 과목 규칙. 문제가 있으면 이유(글자), 없으면 null
+function placementProblem(uid, sem) {
+  const c = courseById[baseId(uid)];
+  // 1) 개설 학기: 계절학기는 제한 없음
+  if (sem !== "계절" && c.semesters.length) {
+    const term = Number(sem.split("-")[1]);
+    if (!c.semesters.includes(term)) return `${c.semesters.join("·")}학기에만 열려요`;
+  }
+  // 2) 선이수 과목은 더 앞 학기에 있어야 함 (계절학기는 4-2 다음으로 침)
+  const myIndex = SEMESTERS.indexOf(sem);
+  const missing = c.prerequisites.filter((pid) => {
+    const at = SEMESTERS.findIndex((s) => plan[s].includes(pid));
+    return at === -1 || at >= myIndex;
+  });
+  if (missing.length) {
+    return `선이수 먼저: ${missing.map((pid) => courseById[pid]?.name || pid).join(", ")}`;
+  }
+  return null;
+}
+
+// 드래그 중 학기 칸 위에 올라갈 때마다 불림. false 를 돌려주면 거기에 못 놓음
+function checkMove(evt) {
+  const sem = evt.to.dataset.semester;
+  if (!sem) return true; // 과목 목록으로 되돌리는 건 항상 가능
+  const problem = placementProblem(evt.dragged.dataset.uid, sem);
+  if (problem) {
+    showToast(`${semesterLabel(sem)}에 놓을 수 없어요 · ${problem}`);
+    return false;
+  }
+  return true;
+}
+
+let toastTimer = null;
+function showToast(text) {
+  const el = document.getElementById("toast");
+  el.textContent = text;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 2200);
 }
 
 // 드래그가 끝나면 학기 칸에 놓인 블록 순서를 그대로 읽어 plan 에 저장
@@ -277,7 +328,7 @@ function onDragEnd() {
 }
 
 // ---------- 그리기 ----------
-function courseBlock(uid, removable = false) {
+function courseBlock(uid, removable = false, sem = null) {
   const c = courseById[baseId(uid)];
   const badges = [];
   if (c.required) badges.push(`<span class="badge req">필수</span>`);
@@ -288,11 +339,16 @@ function courseBlock(uid, removable = false) {
   const shownName = names[uid] || c.name;
   const catLabel = c.area ? `${c.category}(${c.area})` : names[uid] ? c.name : c.category;
   const renamable = removable && c.placeholder;
-  return `<div class="course cat-${c.category} ${c.placeholder ? "placeholder" : ""}" data-uid="${uid}">
+  // 한 학기에만 열리는 과목 표시
+  if (c.semesters.length === 1) badges.push(`<span class="badge term">${c.semesters[0]}학기</span>`);
+  // 이미 놓인 과목이 규칙에 어긋나면 (선이수 과목을 빼거나 옮긴 경우 등) 경고만 표시
+  const problem = sem ? placementProblem(uid, sem) : null;
+  return `<div class="course cat-${c.category} ${c.placeholder ? "placeholder" : ""} ${problem ? "warn" : ""}" data-uid="${uid}">
             ${removable ? `<button class="remove" title="빼기" aria-label="빼기">✕</button>` : ""}
             ${grades[uid] ? `<span class="grade ${gradeClass(grades[uid])}">${grades[uid]}</span>` : ""}
             <div class="name">${esc(shownName)}${renamable ? `<button class="rename" title="과목 이름 쓰기" aria-label="과목 이름 쓰기">✎</button>` : ""}</div>
             <div class="meta"><span>${c.credits}학점</span><span>${catLabel}</span>${badges.join("")}</div>
+            ${problem ? `<div class="warn-text">⚠ ${problem}</div>` : ""}
           </div>`;
 }
 
@@ -310,7 +366,7 @@ function render() {
   // 학기 칸
   for (const s of SEMESTERS) {
     const list = document.querySelector(`.course-list[data-semester="${s}"]`);
-    list.innerHTML = plan[s].map((uid) => courseBlock(uid, true)).join("");
+    list.innerHTML = plan[s].map((uid) => courseBlock(uid, true, s)).join("");
     const sum = plan[s].reduce((acc, uid) => acc + courseById[baseId(uid)].credits, 0);
     const g = gpa(plan[s]);
     document.getElementById(`credits-${s}`).textContent = `${sum}학점` + (g === null ? "" : ` · 평점 ${fmtGpa(g)}`);
