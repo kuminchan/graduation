@@ -282,7 +282,8 @@ function courseBlock(uid, removable = false) {
   const badges = [];
   if (c.required) badges.push(`<span class="badge req">필수</span>`);
   if (c.minor_group) badges.push(`<span class="badge minor">부전공 ${c.minor_group}</span>`);
-  if (c.custom) badges.push(`<span class="badge custom">직접 추가</span>`);
+  // "직접 추가" 표시는 과목 목록에서만 (학기 칸에 놓으면 숨김)
+  if (c.custom && !removable) badges.push(`<span class="badge custom">직접 추가</span>`);
   // 영역 블록에 이름을 붙였으면 그 이름을 크게, 원래 영역 이름은 아래에 작게
   const shownName = names[uid] || c.name;
   const catLabel = c.area ? `${c.category}(${c.area})` : names[uid] ? c.name : c.category;
