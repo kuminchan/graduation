@@ -43,6 +43,27 @@ let req = null;            // requirements.json
 let plan = {};             // { "1-1": ["c001", "c051@k3x9", ...], ... }
 let filter = "all";
 let keyword = "";
+const SORT_KEY = "graduation-sort-v1";
+let sortBy = localStorage.getItem(SORT_KEY) || "default";
+
+// ---------- 과목 목록 정렬 ----------
+const CATEGORY_ORDER = ["전공선택", "기초교양", "핵심교양", "자유교양", "일반선택"];
+const firstYear = (c) => (c.years.length ? Math.min(...c.years) : 9);
+// 1학기만 → 2학기만 → 둘 다 → 정보 없음
+const termOrder = (c) => (c.semesters.length === 1 ? c.semesters[0] - 1 : c.semesters.length ? 2 : 3);
+
+function sortCourses(list) {
+  const index = new Map(courses.map((c, i) => [c.id, i])); // 기본 순서 (교육과정표 순)
+  const compare = {
+    default: () => 0,
+    year: (a, b) => firstYear(a) - firstYear(b) || termOrder(a) - termOrder(b),
+    term: (a, b) => termOrder(a) - termOrder(b) || firstYear(a) - firstYear(b),
+    category: (a, b) => CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category),
+    name: (a, b) => a.name.localeCompare(b.name, "ko"),
+    credits: (a, b) => b.credits - a.credits,
+  }[sortBy] || (() => 0);
+  return [...list].sort((a, b) => compare(a, b) || index.get(a.id) - index.get(b.id));
+}
 
 // ---------- 시작 ----------
 async function init() {
@@ -398,7 +419,7 @@ function render() {
 
   // 아직 안 놓은 과목
   const remaining = courses.filter((c) => !c.placeholder && !placed.has(c.id));
-  const shown = remaining.filter(matchesFilter);
+  const shown = sortCourses(remaining.filter(matchesFilter));
   document.getElementById("pool").innerHTML = shown.map((c) => courseBlock(c.id)).join("");
   document.getElementById("pool-count").textContent = `${shown.length}개`;
 
@@ -715,6 +736,14 @@ function setupControls() {
     if (!btn) return;
     filter = btn.dataset.filter;
     document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b === btn));
+    render();
+  });
+
+  const sortSelect = document.getElementById("sort");
+  sortSelect.value = sortBy;
+  sortSelect.addEventListener("change", () => {
+    sortBy = sortSelect.value;
+    localStorage.setItem(SORT_KEY, sortBy);
     render();
   });
 
