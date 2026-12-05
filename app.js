@@ -517,8 +517,7 @@ function renderStatus() {
   html += `<div class="gpa-box">
       <div><span>전체 평점</span><b>${fmtGpa(gpa(all))}</b></div>
       <div><span>전공 평점</span><b>${fmtGpa(gpa(major))}</b></div>
-    </div>
-    <p class="note">4.5 만점. 성적을 넣은 과목만 계산하고, P/N 과목은 빠져요. F·N 과목은 이수학점에서 빠져요.</p>`;
+    </div>`;
   html += bar("총 이수학점", st.total, req.total_credits);
 
   html += `<div class="section-title">이수구분별</div>`;
