@@ -45,6 +45,8 @@ let filter = "all";
 let keyword = "";
 const SORT_KEY = "graduation-sort-v1";
 let sortBy = localStorage.getItem(SORT_KEY) || "default";
+const SORT_DESC_KEY = "graduation-sort-desc-v1";
+let sortDesc = localStorage.getItem(SORT_DESC_KEY) === "1"; // true 면 역순
 
 // ---------- 과목 목록 정렬 ----------
 const CATEGORY_ORDER = ["전공선택", "기초교양", "핵심교양", "자유교양", "일반선택"];
@@ -62,7 +64,13 @@ function sortCourses(list) {
     name: (a, b) => a.name.localeCompare(b.name, "ko"),
     credits: (a, b) => b.credits - a.credits,
   }[sortBy] || (() => 0);
-  return [...list].sort((a, b) => compare(a, b) || index.get(a.id) - index.get(b.id));
+  // 이름순 역순은 한글(하→가)을 먼저, 영어 이름은 그 뒤에 (Z→A)
+  if (sortBy === "name" && sortDesc) {
+    const isHangul = (c) => (/^[가-힣]/.test(c.name) ? 0 : 1);
+    return [...list].sort((a, b) => isHangul(a) - isHangul(b) || b.name.localeCompare(a.name, "ko"));
+  }
+  const sorted = [...list].sort((a, b) => compare(a, b) || index.get(a.id) - index.get(b.id));
+  return sortDesc ? sorted.reverse() : sorted;
 }
 
 // ---------- 시작 ----------
@@ -738,6 +746,20 @@ function setupControls() {
 
   const sortSelect = document.getElementById("sort");
   sortSelect.value = sortBy;
+
+  // 화살표: 누를 때마다 정렬 방향 뒤집기
+  const dirBtn = document.getElementById("sort-dir");
+  const showDir = () => {
+    dirBtn.textContent = sortDesc ? "↓" : "↑";
+    dirBtn.title = sortDesc ? "내림차순 (누르면 원래 순서)" : "오름차순 (누르면 역순)";
+  };
+  showDir();
+  dirBtn.addEventListener("click", () => {
+    sortDesc = !sortDesc;
+    localStorage.setItem(SORT_DESC_KEY, sortDesc ? "1" : "0");
+    showDir();
+    render();
+  });
   sortSelect.addEventListener("change", () => {
     sortBy = sortSelect.value;
     localStorage.setItem(SORT_KEY, sortBy);
