@@ -202,6 +202,17 @@ button { font: inherit; cursor: pointer; }
 .modal-box dd { margin: 0; }
 .modal-box .desc { line-height: 1.6; background: #f7f8fa; padding: 10px; border-radius: 8px; }
 
+/* ===== 영역 블록 이름 쓰기 ===== */
+.course .rename {
+  border: none; background: none; color: #999;
+  font-size: 12px; padding: 0 4px; margin-left: 2px;
+}
+.course .rename:hover { color: #222; }
+.name-input {
+  width: 100%; font: inherit; font-weight: 600;
+  padding: 2px 5px; border: 1px solid #2f6fdf; border-radius: 4px;
+}
+
 /* ===== 성적 ===== */
 .g-ap { --g: #0f7b4f; }
 .g-a  { --g: #1d9a6c; }
