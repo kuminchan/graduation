@@ -303,3 +303,9 @@ button { font: inherit; cursor: pointer; }
   .pool-panel { position: static; max-height: 50vh; }
   .semesters { grid-template-columns: 1fr; }
 }
+
+/* 불러오기 실패 안내 */
+.load-error {
+  background: #fff4e5; border-bottom: 1px solid #f5c27a; color: #8a5300;
+  padding: 10px 20px; font-size: 14px;
+}
