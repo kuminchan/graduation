@@ -15,6 +15,8 @@ const GRADES_KEY = "graduation-grades-v1"; // 받은 성적 { uid: "A+" }
 const GRADE_POINTS = { "A+": 4.5, A: 4.0, "B+": 3.5, B: 3.0, "C+": 2.5, C: 2.0, "D+": 1.5, D: 1.0, F: 0 };
 const PASS_GRADES = ["P", "N"]; // P/N 과목용 (평점 계산에서 빠짐)
 let grades = {};
+const NAMES_KEY = "graduation-names-v1"; // 영역 블록에 붙인 과목 이름 { uid: "철학의 이해" }
+let names = {};
 
 // 직접 추가할 때 고를 수 있는 구분
 const CUSTOM_TYPES = [
@@ -47,6 +49,7 @@ async function init() {
   document.getElementById("program").textContent = req.program;
   plan = loadPlan();
   grades = JSON.parse(localStorage.getItem(GRADES_KEY) || "{}");
+  names = JSON.parse(localStorage.getItem(NAMES_KEY) || "{}");
 
   buildSemesterColumns();
   setupControls();
@@ -131,7 +134,13 @@ function savePlan() {
   // 학기에서 빠진 과목의 성적은 지운다
   const placed = new Set(placedUids());
   for (const uid of Object.keys(grades)) if (!placed.has(uid)) delete grades[uid];
+  for (const uid of Object.keys(names)) if (!placed.has(uid)) delete names[uid];
   saveGrades();
+  saveNames();
+}
+
+function saveNames() {
+  localStorage.setItem(NAMES_KEY, JSON.stringify(names));
 }
 
 function saveGrades() {
@@ -144,7 +153,7 @@ function isPassFail(c) {
 }
 
 function gradeOptions(c) {
-  return isPassFail(c) ? PASS_GRADES : Object.keys(GRADE_POINTS);
+  return isPassFail(c) ? PASS_GRADES : [...Object.keys(GRADE_POINTS), ...PASS_GRADES];
 }
 
 // "A+" → "A", "B+" → "B" ... 색 구분용
@@ -201,7 +210,7 @@ function buildSemesterColumns() {
 
   // 학기 칸: 서로 자유롭게 옮길 수 있음
   document.querySelectorAll(".semester .course-list").forEach((el) => {
-    new Sortable(el, { group: "plan", animation: 150, onEnd: onDragEnd });
+    new Sortable(el, { group: "plan", animation: 150, onEnd: onDragEnd, filter: "input", preventOnFilter: false });
   });
 
   // 과목 목록: 학기에서 다시 끌어오면 배치 취소
@@ -245,11 +254,14 @@ function courseBlock(uid, removable = false) {
   if (c.required) badges.push(`<span class="badge req">필수</span>`);
   if (c.minor_group) badges.push(`<span class="badge minor">부전공 ${c.minor_group}</span>`);
   if (c.custom) badges.push(`<span class="badge custom">직접 추가</span>`);
-  const catLabel = c.area ? `${c.category}(${c.area})` : c.category;
+  // 영역 블록에 이름을 붙였으면 그 이름을 크게, 원래 영역 이름은 아래에 작게
+  const shownName = names[uid] || c.name;
+  const catLabel = c.area ? `${c.category}(${c.area})` : names[uid] ? c.name : c.category;
+  const renamable = removable && c.placeholder;
   return `<div class="course cat-${c.category} ${c.placeholder ? "placeholder" : ""}" data-uid="${uid}">
             ${removable ? `<button class="remove" title="빼기" aria-label="빼기">✕</button>` : ""}
             ${grades[uid] ? `<span class="grade ${gradeClass(grades[uid])}">${grades[uid]}</span>` : ""}
-            <div class="name">${esc(c.name)}</div>
+            <div class="name">${esc(shownName)}${renamable ? `<button class="rename" title="과목 이름 쓰기" aria-label="과목 이름 쓰기">✎</button>` : ""}</div>
             <div class="meta"><span>${c.credits}학점</span><span>${catLabel}</span>${badges.join("")}</div>
           </div>`;
 }
@@ -432,15 +444,44 @@ function openModal(uid) {
     ["배치", semesterOf ? semesterOf.replace("-", "학년 ") + "학기" : "아직 안 놓음"],
   ];
   if (c.note) rows.push(["메모", c.note]);
+  if (names[uid]) rows.splice(1, 0, ["영역", c.name]);
 
   document.getElementById("modal-body").innerHTML = `
-    <h2>${esc(c.name)}</h2>
+    <h2>${esc(names[uid] || c.name)}</h2>
     <p class="en">${c.name_en || ""}</p>
     <dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
     ${semesterOf ? gradePicker(uid, c) : ""}
     <div class="desc">${c.description || "과목 설명이 아직 없어요."}</div>
     ${c.custom ? `<button class="danger" id="delete-custom" data-id="${c.id}">이 과목 삭제</button>` : ""}`;
   document.getElementById("modal").classList.remove("hidden");
+}
+
+// 영역 블록 이름 바로 고치기
+function startRename(uid) {
+  const block = document.querySelector(`.course[data-uid="${uid}"]`);
+  const nameEl = block.querySelector(".name");
+  const c = courseById[baseId(uid)];
+  nameEl.innerHTML = `<input class="name-input" maxlength="40" placeholder="과목 이름 (비우면 원래대로)">`;
+  const input = nameEl.querySelector("input");
+  input.value = names[uid] || "";
+  input.focus();
+  let done = false;
+  const finish = (save) => {
+    if (done) return;
+    done = true;
+    const v = input.value.trim();
+    if (save) {
+      if (v && v !== c.name) names[uid] = v;
+      else delete names[uid];
+      saveNames();
+    }
+    render();
+  };
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") finish(true);
+    if (e.key === "Escape") finish(false);
+  });
+  input.addEventListener("blur", () => finish(true));
 }
 
 // 받은 성적 고르기 (학기에 놓인 과목만)
@@ -486,6 +527,14 @@ function closeModal() {
 function setupControls() {
   // 블록 클릭 → 설명 팝업 (✕ 버튼이면 학기에서 빼기)
   document.addEventListener("click", (e) => {
+    // ✎ → 이름 입력칸으로 바꾸기
+    const renameBtn = e.target.closest(".rename");
+    if (renameBtn) {
+      startRename(renameBtn.closest(".course").dataset.uid);
+      return;
+    }
+    if (e.target.closest(".name-input")) return;
+
     const removeBtn = e.target.closest(".remove");
     if (removeBtn) {
       const uid = removeBtn.closest(".course").dataset.uid;
