@@ -1,12 +1,19 @@
 // =========================================================
-// 졸업 수강계획 - 화면 동작
+// 졸업 이수 현황 - 화면 동작
 //   1) data/*.json 을 읽어 온다
 //   2) 과목 블록을 그리고, SortableJS 로 드래그를 켠다
 //   3) 블록을 옮길 때마다 상태를 localStorage 에 저장하고
 //      졸업요건 현황을 다시 계산한다
 // =========================================================
 
-const SEMESTERS = ["1-1", "1-2", "2-1", "2-2", "3-1", "3-2", "4-1", "4-2"];
+const SEMESTERS = ["1-1", "1-2", "2-1", "2-2", "3-1", "3-2", "4-1", "4-2", "계절"];
+
+// "1-1" → "1학년 1학기", "계절" → "계절학기"
+function semesterLabel(s) {
+  if (s === "계절") return "계절학기";
+  const [year, term] = s.split("-");
+  return `${year}학년 ${term}학기`;
+}
 const STORAGE_KEY = "graduation-plan-v1";
 const CUSTOM_KEY = "graduation-custom-v1"; // 직접 추가한 과목
 const GRADES_KEY = "graduation-grades-v1"; // 받은 성적 { uid: "A+" }
@@ -46,7 +53,6 @@ async function init() {
   courses.push(...loadCustom());
   courses.forEach((course) => (courseById[course.id] = course));
 
-  document.getElementById("program").textContent = req.program;
   plan = loadPlan();
   grades = JSON.parse(localStorage.getItem(GRADES_KEY) || "{}");
   names = JSON.parse(localStorage.getItem(NAMES_KEY) || "{}");
@@ -195,12 +201,11 @@ function placedUids() {
 function buildSemesterColumns() {
   const wrap = document.getElementById("semesters");
   for (const s of SEMESTERS) {
-    const [year, term] = s.split("-");
     wrap.insertAdjacentHTML(
       "beforeend",
-      `<div class="semester">
+      `<div class="semester ${s === "계절" ? "season" : ""}">
          <div class="semester-head">
-           <h3>${year}학년 ${term}학기</h3>
+           <h3>${semesterLabel(s)}</h3>
            <span class="credits" id="credits-${s}"></span>
          </div>
          <div class="course-list" data-semester="${s}"></div>
@@ -367,11 +372,15 @@ function computeStatus() {
   return { total, cats, liberal, required, chooseOne, minor };
 }
 
-function bar(label, got, min, extraClass = "", catClass = "") {
-  const pct = Math.min(100, min ? (got / min) * 100 : 0);
-  const done = got >= min ? "done" : "";
+// overflow=true 이면 최저학점까지만 표시하고 넘는 학점은 "→ 일반선택" 으로 보여 줌
+function bar(label, got, min, extraClass = "", catClass = "", overflow = false) {
+  const over = overflow ? Math.max(0, got - min) : 0;
+  const shown = got - over;
+  const pct = Math.min(100, min ? (shown / min) * 100 : 0);
+  const done = shown >= min ? "done" : "";
+  const overText = over ? `<span class="over">+${over} → 일반선택</span>` : "";
   return `<div class="req-row ${extraClass} ${done} ${catClass}">
-            <div class="label"><span>${label}</span><span class="num">${got} / ${min}</span></div>
+            <div class="label"><span>${label}${overText}</span><span class="num">${shown} / ${min}</span></div>
             <div class="bar"><span style="width:${pct}%"></span></div>
           </div>`;
 }
@@ -393,9 +402,13 @@ function renderStatus() {
 
   html += `<div class="section-title">이수구분별</div>`;
   for (const row of Object.values(st.cats)) {
-    html += bar(row.name, row.got, row.min, "", `cat-${row.name}`);
+    const isGeneral = row.name === "일반선택";
     if (row.areas) {
-      for (const a of row.areas) html += bar(a.name, a.got, a.min, "sub", `cat-${row.name}`);
+      // 핵심교양: 영역별 최저학점까지만 인정, 넘는 건 일반선택으로
+      html += bar(row.name, row.counted, row.min, "", `cat-${row.name}`);
+      for (const a of row.areas) html += bar(a.name, a.got, a.min, "sub", `cat-${row.name}`, true);
+    } else {
+      html += bar(row.name, row.got, row.min, "", `cat-${row.name}`, !isGeneral);
     }
     if (row.note) html += `<p class="note">${row.note}</p>`;
   }
@@ -441,7 +454,7 @@ function openModal(uid) {
     ["권장 학년", c.years.map((y) => `${y}학년`).join(", ") || "-"],
     ["개설 학기", c.semesters.map((s) => `${s}학기`).join(", ") || "-"],
     ["선수과목", prereq],
-    ["배치", semesterOf ? semesterOf.replace("-", "학년 ") + "학기" : "아직 안 놓음"],
+    ["배치", semesterOf ? semesterLabel(semesterOf) : "아직 안 놓음"],
   ];
   if (c.note) rows.push(["메모", c.note]);
   if (names[uid]) rows.splice(1, 0, ["영역", c.name]);
